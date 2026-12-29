@@ -166,11 +166,11 @@ async function availableModels() {
   const names = (data.models || [])
     .filter(model =>
       (model.supportedGenerationMethods || []).includes("generateContent") &&
-      /^models\\/gemini/i.test(model.name || "") &&
+      /^models\/gemini/i.test(model.name || "") &&
       /flash/i.test(model.name || "") &&
       !/(image|audio|tts|embedding|live|veo|pro|preview|experimental|exp)/i.test(model.name || "")
     )
-    .map(model => model.name.replace(/^models\\//, ""));
+    .map(model => model.name.replace(/^models\//, ""));
   return [...new Set(names)].sort((a, b) => modelRank(a) - modelRank(b) || b.localeCompare(a, undefined, { numeric: true }));
 }
 
