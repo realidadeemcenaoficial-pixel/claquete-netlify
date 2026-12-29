@@ -1,4 +1,9 @@
+import { getStore } from "@netlify/blobs";
+import { createHash, randomUUID } from "node:crypto";
+
 const API = "https://generativelanguage.googleapis.com/v1beta";
+const WEEKLY_LIMIT = 3;
+const usageStore = getStore("claquete-weekly-usage");
 
 const PREFERRED = [
   "gemini-3.8-flash",
@@ -18,6 +23,102 @@ function json(statusCode, body) {
       "X-Content-Type-Options": "nosniff"
     }
   });
+}
+
+function isoWeek(date = new Date()) {
+  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const day = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const week = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
+function nextWeekReset() {
+  const now = new Date();
+  const day = now.getUTCDay() || 7;
+  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + (8 - day)));
+  return next.toISOString();
+}
+
+async function clientKey(request) {
+  const ip = request.headers.get("x-nf-client-connection-ip") ||
+    (request.headers.get("x-forwarded-for") || "").split(",")[0].trim();
+  if (!ip) throw Object.assign(new Error("Não foi possível identificar a conexão para aplicar o limite semanal."), { status: 503 });
+  return createHash("sha256").update("claquete-weekly-v1:" + ip).digest("hex");
+}
+
+async function changeUsage(key, change) {
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const current = await usageStore.getWithMetadata(key, { consistency: "strong", type: "json" });
+    const week = isoWeek();
+    const old = current?.data?.week === week
+      ? current.data
+      : { week, used: 0, reservations: [] };
+    const next = change(old);
+    if (next === null) return { record: old, changed: false };
+    const options = current?.etag ? { onlyIfMatch: current.etag } : { onlyIfNew: true };
+    const result = await usageStore.setJSON(key, next, options);
+    if (result.modified) return { record: next, changed: true };
+  }
+  throw Object.assign(new Error("O controle de uso está ocupado. Tente novamente em instantes."), { status: 503 });
+}
+
+async function reserveGeneration(request) {
+  const key = await clientKey(request);
+  const reservationId = randomUUID();
+  const result = await changeUsage(key, old => {
+    if (old.used >= WEEKLY_LIMIT) return null;
+    return {
+      week: isoWeek(),
+      used: old.used + 1,
+      reservations: [...(old.reservations || []), reservationId]
+    };
+  });
+  if (!result.changed) {
+    throw Object.assign(new Error("Você já utilizou os 3 roteiros desta semana. O limite será renovado na próxima segunda-feira."), {
+      status: 429,
+      remaining: 0,
+      resetAt: nextWeekReset()
+    });
+  }
+  return {
+    reservationId,
+    remaining: Math.max(0, WEEKLY_LIMIT - result.record.used),
+    limit: WEEKLY_LIMIT,
+    resetAt: nextWeekReset()
+  };
+}
+
+async function finishGeneration(request, reservationId, success) {
+  if (typeof reservationId !== "string" || reservationId.length > 80) {
+    throw Object.assign(new Error("Reserva de geração inválida."), { status: 400 });
+  }
+  const key = await clientKey(request);
+  const result = await changeUsage(key, old => {
+    const reservations = old.reservations || [];
+    if (!reservations.includes(reservationId)) return null;
+    return {
+      ...old,
+      used: success ? old.used : Math.max(0, old.used - 1),
+      reservations: reservations.filter(id => id !== reservationId)
+    };
+  });
+  if (!result.changed) {
+    throw Object.assign(new Error("A reserva expirou ou já foi finalizada."), { status: 409 });
+  }
+  return { remaining: Math.max(0, WEEKLY_LIMIT - result.record.used), limit: WEEKLY_LIMIT, resetAt: nextWeekReset() };
+}
+
+async function verifyReservation(request, reservationId) {
+  if (typeof reservationId !== "string" || reservationId.length > 80) {
+    throw Object.assign(new Error("Geração sem reserva válida. Atualize a página e tente novamente."), { status: 403 });
+  }
+  const key = await clientKey(request);
+  const record = await usageStore.get(key, { consistency: "strong", type: "json" });
+  if (!record || record.week !== isoWeek() || !(record.reservations || []).includes(reservationId)) {
+    throw Object.assign(new Error("Reserva de geração inválida ou expirada."), { status: 403 });
+  }
 }
 
 function modelRank(name) {
@@ -53,11 +154,11 @@ async function availableModels() {
   const names = (data.models || [])
     .filter(model =>
       (model.supportedGenerationMethods || []).includes("generateContent") &&
-      /^models\/gemini/i.test(model.name || "") &&
+      /^models\\/gemini/i.test(model.name || "") &&
       /flash/i.test(model.name || "") &&
       !/(image|audio|tts|embedding|live|veo|pro|preview|experimental|exp)/i.test(model.name || "")
     )
-    .map(model => model.name.replace(/^models\//, ""));
+    .map(model => model.name.replace(/^models\\//, ""));
   return [...new Set(names)].sort((a, b) => modelRank(a) - modelRank(b) || b.localeCompare(a, undefined, { numeric: true }));
 }
 
@@ -112,7 +213,14 @@ export default async (request) => {
       const models = await availableModels();
       return json(200, { models });
     }
+    if (body.action === "reserve") {
+      return json(200, await reserveGeneration(request));
+    }
+    if (body.action === "finish") {
+      return json(200, await finishGeneration(request, body.reservationId, body.success === true));
+    }
     if (body.action === "generate") {
+      await verifyReservation(request, body.reservationId);
       const result = await generate(body);
       return json(200, result);
     }
@@ -121,7 +229,9 @@ export default async (request) => {
     const status = Number.isInteger(error.status) ? error.status : 500;
     return json(status, {
       error: error.message || "Erro interno na função Gemini.",
-      ...(error.detail ? { detail: error.detail } : {})
+      ...(error.detail ? { detail: error.detail } : {}),
+      ...(error.remaining !== undefined ? { remaining: error.remaining } : {}),
+      ...(error.resetAt ? { resetAt: error.resetAt } : {})
     });
   }
 };
