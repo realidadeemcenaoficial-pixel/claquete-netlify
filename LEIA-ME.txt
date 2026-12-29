@@ -2,28 +2,34 @@ CLAQUETE 2.0 — NETLIFY FUNCTIONS + GEMINI
 
 ESTRUTURA
 - public/index.html: interface do Claquete.
-- netlify/functions/gemini.mjs: backend que chama o Google Gemini.
+- netlify/functions/gemini.mjs: backend que chama o Google Gemini e aplica o limite semanal.
 - netlify.toml: informa ao Netlify onde estão o site e as Functions.
+- package.json: instala @netlify/blobs para guardar a contagem de uso entre deploys.
+
+LIMITE DE USO
+- Cada endereço IP pode concluir até 3 gerações de roteiro por semana.
+- A cota renova na segunda-feira, às 00:00 UTC.
+- O contador fica no Netlify Blobs, no servidor, e não depende do armazenamento do navegador.
+- Pessoas na mesma rede podem compartilhar o mesmo limite. Trocar de rede ou usar outro IP pode alterar a identificação; este controle reduz abuso casual, mas não substitui autenticação individual.
+- A consulta de modelos não consome um roteiro. Uma geração que falha devolve a reserva ao contador.
 
 ANTES DE PUBLICAR
 No painel do Netlify, a variável GEMINI_API_KEY deve existir em Keys and secrets e estar disponível para Functions/Runtime. Não coloque a chave em nenhum arquivo deste projeto nem em repositório GitHub.
 
 PUBLICAÇÃO RECOMENDADA (PELO GITHUB)
-1. Extraia este ZIP no celular.
-2. No GitHub, crie um repositório novo. Se o projeto for público, nunca inclua a chave API (ela não está neste ZIP).
-3. Envie os arquivos e pastas mantendo exatamente esta estrutura na raiz do repositório:
+1. Mantenha os arquivos e pastas na raiz do repositório:
    netlify.toml
+   package.json
    public/index.html
    netlify/functions/gemini.mjs
    LEIA-ME.txt
-4. No Netlify, abra o projeto Claquete e vá a Project configuration / Build & deploy / Continuous deployment (os nomes podem variar).
-5. Escolha Link repository / Connect to Git provider e selecione o repositório.
-6. Configuração de build: Build command vazio; Publish directory: public; Functions directory: netlify/functions. O netlify.toml já declara esses caminhos.
-7. Inicie o deploy. O Netlify processa a Function durante o deploy conectado ao repositório.
-8. Depois do deploy, abra https://SEU-SITE.netlify.app/.netlify/functions/gemini no navegador. Uma resposta 405 (Método não permitido) é esperada porque a função aceita POST; isso confirma que a rota foi encontrada. Uma página 404 indica que a Function não foi publicada.
-9. Abra o Claquete e toque em “Testar conexão com Gemini”.
+2. No Netlify, conecte o projeto ao repositório GitHub.
+3. Configuração de build: Build command vazio; Publish directory: public. O netlify.toml também define Functions directory como netlify/functions.
+4. Inicie o deploy. O Netlify instala @netlify/blobs a partir do package.json e publica a Function.
+5. Depois de qualquer atualização no GitHub, aguarde o deploy automático terminar.
+6. Abra o Claquete e toque em “Testar conexão com Gemini”.
 
 IMPORTANTE
-- O upload manual de uma pasta estática/ZIP pelo Drop não é o fluxo recomendado para publicar Functions. Use deploy conectado ao Git ou Netlify CLI/API.
+- O upload manual de uma pasta estática/ZIP pelo Drop não publica corretamente as Functions. Use deploy conectado ao Git.
 - Nunca compartilhe sua chave API, nem em capturas de tela.
 - A Function procura modelos Gemini Flash que a chave consegue acessar. A existência de um modelo não garante cota gratuita; isso depende do projeto e dos limites vigentes do Google.
