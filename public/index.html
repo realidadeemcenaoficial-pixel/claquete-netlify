@@ -46,7 +46,7 @@ summary{font-weight:700;cursor:pointer}
 <div class="clap" aria-hidden="true"></div>
 <h1>Claquete 2.0</h1>
 <p>Transforme sua ideia em um pacote pronto para gravar e editar: ganchos, roteiro, cenas, voz, imagens e publicação.</p>
-<div class="hint"><strong>Como usar:</strong> escreva sua ideia, escolha o formato e toque em <em>Pedir meu vídeo</em>. Você pode ajustar o roteiro e copiar cada parte depois.</div>
+<div class="hint"><strong>Como usar:</strong> escreva sua ideia, escolha o formato e toque em <em>Pedir meu vídeo</em>. Você pode ajustar o roteiro e copiar cada parte depois.<br><strong>Limite:</strong> 3 roteiros por semana por conexão. A cota renova na segunda-feira.</div>
 
 <details id="cfg">
 <summary>⚙️ Configurar inteligência artificial</summary>
@@ -83,7 +83,7 @@ const DURS={curto:["15 segundos","30 segundos","60 segundos"],longo:["3 minutos"
 const SCHEMA='Responda só JSON: {"ganchos":[{"tipo","fala","imagem"}] (4, um de cada tipo),"cenas":[{"nome","tempo","imagem","fala","voz","edicao":[marcações com o momento],"tela":"legenda de destaque","visual":"prompt de imagem ou cena, ou vazio","transicao":"como passar e como fazer no editor"}],"trilha","publicacao":{"titulos":[4],"thumb":{"texto","imagem"},"descricao","hashtags":[8]},"dicas":{"gravar":[4],"editar":[3],"crescer":[3]}}';
 const ls={get:k=>{try{return localStorage.getItem(k)||""}catch(e){return ""}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
 const pronto=window.claude&&claude.use?Promise.race([claude.use("sample").catch(()=>null),new Promise(r=>setTimeout(()=>r(null),8000))]):Promise.resolve(null);
-let atual=null,busy=false,texto="",modelos=[],modo=ls.get(KO)||"auto",geminiReady=false;
+let atual=null,busy=false,texto="",modelos=[],modo=ls.get(KO)||"auto",geminiReady=false,quotaAviso="Limite semanal: 3 roteiros por conexão.";
 
 function durs(){const d=$("dur");d.textContent="";DURS[$("fmt").value].forEach((t,i)=>{const o=document.createElement("option");o.textContent=t;o.selected=i==1;d.appendChild(o)})}
 function vals(){return{tema:$("tema").value.trim(),fmt:$("fmt").value,dur:$("dur").value,tom:$("tom").value,pub:$("pub").value.trim(),voz:$("voz").value,gan:$("gan").value,vis:$("vis").checked}}
@@ -95,30 +95,53 @@ function msgErro(e){const s=e&&e.status;return s==400?"A solicitação foi recus
 function preencher(){const m=$("mod"),sel=ls.get(KM);m.textContent="";const a=document.createElement("option");a.value="";a.textContent="Automático — melhor Flash disponível na sua cota";m.appendChild(a);modelos.forEach(n=>{const o=document.createElement("option");o.value=n;o.textContent=n;m.appendChild(o)});m.value=modelos.includes(sel)?sel:""}
 async function backend(payload){const r=await fetch(FUNCTION_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});let d={};try{d=await r.json()}catch(e){}if(!r.ok){const x=new Error(d.error||"Falha no backend");x.status=r.status;x.detail=d.detail;throw x}return d}
 async function listar(){const d=await backend({action:"models"});modelos=Array.isArray(d.models)?d.models:[];preencher();geminiReady=modelos.length>0;return modelos.length}
-async function gem(m,prompt,json){const d=await backend({action:"generate",model:m||"",prompt,json:!!json});if(!d.text||!d.text.trim())throw{msg:"resposta vazia"};return d.text}
+async function gem(m,prompt,json,reservationId){const d=await backend({action:"generate",model:m||"",prompt,json:!!json,reservationId});if(!d.text||!d.text.trim())throw{msg:"resposta vazia"};return d.text}
 function parse(t){t=String(t).replace(/\`\`\`(?:json)?/gi,"").trim();const a=t.indexOf("{"),b=t.lastIndexOf("}");if(a<0||b<a)throw{msg:"JSON ausente"};try{return JSON.parse(t.slice(a,b+1))}catch(e){throw{msg:"JSON inválido"}}}
 const okRoteiro=r=>!!r&&Array.isArray(r.cenas)&&r.cenas.length>0&&r.cenas.every(c=>c&&(c.fala||c.imagem));
 const okTexto=t=>typeof t=="string"&&t.trim().length>0;
 
 /* ---------- cadeia de fontes ---------- */
 async function chamar(prompt,json,ok){
+const reserva=await backend({action:"reserve"});
+const reservationId=reserva.reservationId;
+quotaAviso="Cota semanal: restam "+reserva.remaining+" de 3 roteiros nesta conexão. Renova na próxima segunda-feira.";
 const falhas=[];
+let finalizado=false;
+try{
 const C={nome:"Claude",run:async()=>{const s=await pronto;if(!s)throw{ausente:1};return json?await s.json(prompt,{cache:false}):(await s(prompt,{cache:false})).text}};
 let G=[];
 if(modo!="claude"){
 if(!modelos.length)await listar().catch(()=>{});
 const esc=$("mod").value;
-G=(esc&&modelos.includes(esc)?[esc]:[]).concat(modelos.filter(m=>m!=esc)).slice(0,8).map(m=>({nome:"Gemini "+m,g:1,run:async()=>{const t=await gem(m,prompt,json);return json?parse(t):t}}))}
+G=(esc&&modelos.includes(esc)?[esc]:[]).concat(modelos.filter(m=>m!=esc)).slice(0,8).map(m=>({nome:"Gemini "+m,g:1,run:async()=>{const t=await gem(m,prompt,json,reservationId);return json?parse(t):t}}))}
 const ordem=modo=="gemini"?G:modo=="claude"?[C]:[C].concat(G);
 let semAuth=false;
 for(const f of ordem){
 if(f.g&&semAuth)continue;
-try{const r=await f.run();if(!ok(r))throw{msg:"resposta inválida"};return{r,fonte:f.nome,falhas}}
-catch(e){if(e&&e.ausente&&modo=="auto")continue;
+try{
+const r=await f.run();
+if(!ok(r))throw{msg:"resposta inválida"};
+const final=await backend({action:"finish",reservationId,success:true});
+finalizado=true;
+quotaAviso="Cota semanal: restam "+final.remaining+" de 3 roteiros nesta conexão. Renova na próxima segunda-feira.";
+return{r,fonte:f.nome,falhas}
+}catch(e){
+if(e&&e.ausente&&modo=="auto")continue;
 if(e&&e.status==401)semAuth=true;
-falhas.push(f.nome+" ("+(e&&e.status?"erro "+e.status:e&&e.ausente?"indisponível":e&&e.msg?e.msg:"falhou")+")")}}
-throw{falhas,semChave:modo=="gemini"&&!geminiReady}}
-const info=x=>"Fonte: "+x.fonte+(x.falhas.length?". Antes tentei: "+x.falhas.join(", ")+".":"");
+falhas.push(f.nome+" ("+(e&&e.status?"erro "+e.status:e&&e.ausente?"indisponível":e&&e.msg?e.msg:"falhou")+")")
+}}
+throw{falhas,semChave:modo=="gemini"&&!geminiReady}
+}catch(e){
+if(!finalizado){
+try{
+const final=await backend({action:"finish",reservationId,success:false});
+quotaAviso="Cota semanal: restam "+final.remaining+" de 3 roteiros nesta conexão. Renova na próxima segunda-feira."
+}catch(ignore){}
+}
+throw e
+}}
+
+const info=x=>"Fonte: "+x.fonte+(x.falhas.length?". Antes tentei: "+x.falhas.join(", ")+".":"")+"\\n"+quotaAviso;
 
 function montar(v,aj){return PROMPT+"\n\nPEDIDO: "+v.tema+"\nFormato: "+(v.fmt=="curto"?"vertical 9:16 curto":"horizontal 16:9 longo")+". Duração: "+v.dur+". Estilo: "+v.tom+". Público: "+(v.pub||"geral")+". Voz: "+v.voz+". Gancho: "+v.gan+". Prompts visuais: "+(v.vis?"sim":"não, deixe visual vazio")+"."+(aj&&atual?"\nAJUSTE PEDIDO: "+aj+". Reescreva o roteiro abaixo com esse ajuste.\n"+JSON.stringify(atual):"")+"\n"+SCHEMA}
 
@@ -184,10 +207,14 @@ try{
 const x=await chamar(montar(v,aj),true,okRoteiro);
 mostrar(x.r);$("st").textContent=info(x);
 }catch(e){
+if(e&&e.status===429){
+$("st").textContent=(e.message||"Você atingiu o limite de 3 roteiros nesta semana.")+" A cota renova na próxima segunda-feira.";
+}else{
 const f=e&&e.falhas&&e.falhas.length?" Tentativas: "+e.falhas.join(", ")+".":"";
 const sc=e&&e.semChave?" Confira se GEMINI_API_KEY está cadastrada em Keys and secrets e se a Function foi publicada.":"";
 if(aj&&atual)$("st").textContent="Não consegui ajustar agora. Seu roteiro continua aí embaixo."+f+sc;
 else{mostrar(modelo(v));$("st").textContent="Nenhuma IA respondeu, então este é um modelo pronto para você adaptar, não um roteiro feito para o seu tema."+f+sc}
+}
 }
 busy=false;$("go").disabled=false}
 
