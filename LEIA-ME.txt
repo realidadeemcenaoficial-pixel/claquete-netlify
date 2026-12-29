@@ -1,0 +1,29 @@
+CLAQUETE 2.0 — NETLIFY FUNCTIONS + GEMINI
+
+ESTRUTURA
+- public/index.html: interface do Claquete.
+- netlify/functions/gemini.mjs: backend que chama o Google Gemini.
+- netlify.toml: informa ao Netlify onde estão o site e as Functions.
+
+ANTES DE PUBLICAR
+No painel do Netlify, a variável GEMINI_API_KEY deve existir em Keys and secrets e estar disponível para Functions/Runtime. Não coloque a chave em nenhum arquivo deste projeto nem em repositório GitHub.
+
+PUBLICAÇÃO RECOMENDADA (PELO GITHUB)
+1. Extraia este ZIP no celular.
+2. No GitHub, crie um repositório novo. Se o projeto for público, nunca inclua a chave API (ela não está neste ZIP).
+3. Envie os arquivos e pastas mantendo exatamente esta estrutura na raiz do repositório:
+   netlify.toml
+   public/index.html
+   netlify/functions/gemini.mjs
+   LEIA-ME.txt
+4. No Netlify, abra o projeto Claquete e vá a Project configuration / Build & deploy / Continuous deployment (os nomes podem variar).
+5. Escolha Link repository / Connect to Git provider e selecione o repositório.
+6. Configuração de build: Build command vazio; Publish directory: public; Functions directory: netlify/functions. O netlify.toml já declara esses caminhos.
+7. Inicie o deploy. O Netlify processa a Function durante o deploy conectado ao repositório.
+8. Depois do deploy, abra https://SEU-SITE.netlify.app/.netlify/functions/gemini no navegador. Uma resposta 405 (Método não permitido) é esperada porque a função aceita POST; isso confirma que a rota foi encontrada. Uma página 404 indica que a Function não foi publicada.
+9. Abra o Claquete e toque em “Testar conexão com Gemini”.
+
+IMPORTANTE
+- O upload manual de uma pasta estática/ZIP pelo Drop não é o fluxo recomendado para publicar Functions. Use deploy conectado ao Git ou Netlify CLI/API.
+- Nunca compartilhe sua chave API, nem em capturas de tela.
+- A Function procura modelos Gemini Flash que a chave consegue acessar. A existência de um modelo não garante cota gratuita; isso depende do projeto e dos limites vigentes do Google.
