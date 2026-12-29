@@ -72,7 +72,8 @@ async function reserveGeneration(request) {
     return {
       week: isoWeek(),
       used: old.used + 1,
-      reservations: [...(old.reservations || []), reservationId]
+      reservations: [...(old.reservations || []), reservationId],
+      inflight: old.inflight || []
     };
   });
   if (!result.changed) {
@@ -97,11 +98,13 @@ async function finishGeneration(request, reservationId, success) {
   const key = await clientKey(request);
   const result = await changeUsage(key, old => {
     const reservations = old.reservations || [];
-    if (!reservations.includes(reservationId)) return null;
+    const inflight = old.inflight || [];
+    if (!reservations.includes(reservationId) && !inflight.includes(reservationId)) return null;
     return {
       ...old,
       used: success ? old.used : Math.max(0, old.used - 1),
-      reservations: reservations.filter(id => id !== reservationId)
+      reservations: reservations.filter(id => id !== reservationId),
+      inflight: inflight.filter(id => id !== reservationId)
     };
   });
   if (!result.changed) {
@@ -115,9 +118,18 @@ async function verifyReservation(request, reservationId) {
     throw Object.assign(new Error("Geração sem reserva válida. Atualize a página e tente novamente."), { status: 403 });
   }
   const key = await clientKey(request);
-  const record = await usageStore.get(key, { consistency: "strong", type: "json" });
-  if (!record || record.week !== isoWeek() || !(record.reservations || []).includes(reservationId)) {
-    throw Object.assign(new Error("Reserva de geração inválida ou expirada."), { status: 403 });
+  const result = await changeUsage(key, old => {
+    const reservations = old.reservations || [];
+    const inflight = old.inflight || [];
+    if (!reservations.includes(reservationId) || inflight.includes(reservationId)) return null;
+    return {
+      ...old,
+      reservations: reservations.filter(id => id !== reservationId),
+      inflight: [...inflight, reservationId]
+    };
+  });
+  if (!result.changed) {
+    throw Object.assign(new Error("Reserva inválida, expirada ou já utilizada."), { status: 403 });
   }
 }
 
