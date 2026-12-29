@@ -46,7 +46,7 @@ summary{font-weight:700;cursor:pointer}
 <div class="clap" aria-hidden="true"></div>
 <h1>Claquete 2.0</h1>
 <p>Transforme sua ideia em um pacote pronto para gravar e editar: ganchos, roteiro, cenas, voz, imagens e publicação.</p>
-<div class="hint"><strong>Como usar:</strong> escreva sua ideia, escolha o formato e toque em <em>Pedir meu vídeo</em>. Você pode ajustar o roteiro e copiar cada parte depois.<br><strong>Limite:</strong> 3 roteiros por semana por conexão. A cota renova na segunda-feira.</div>
+<div class="hint"><strong>Limite: 3 roteiros por semana.</strong></div>
 
 <details id="cfg">
 <summary>⚙️ Configurar inteligência artificial</summary>
@@ -104,7 +104,7 @@ const okTexto=t=>typeof t=="string"&&t.trim().length>0;
 async function chamar(prompt,json,ok){
 const reserva=await backend({action:"reserve"});
 const reservationId=reserva.reservationId;
-quotaAviso="Cota semanal: restam "+reserva.remaining+" de 3 roteiros nesta conexão. Renova na próxima segunda-feira.";
+quotaAviso="Limite: 3 roteiros por semana."
 const falhas=[];
 let finalizado=false;
 try{
@@ -123,7 +123,7 @@ const r=await f.run();
 if(!ok(r))throw{msg:"resposta inválida"};
 const final=await backend({action:"finish",reservationId,success:true});
 finalizado=true;
-quotaAviso="Cota semanal: restam "+final.remaining+" de 3 roteiros nesta conexão. Renova na próxima segunda-feira.";
+quotaAviso="Limite: 3 roteiros por semana."
 return{r,fonte:f.nome,falhas}
 }catch(e){
 if(e&&e.ausente&&modo=="auto")continue;
@@ -208,7 +208,7 @@ const x=await chamar(montar(v,aj),true,okRoteiro);
 mostrar(x.r);$("st").textContent=info(x);
 }catch(e){
 if(e&&e.status===429){
-$("st").textContent=(e.message||"Você atingiu o limite de 3 roteiros nesta semana.")+" A cota renova na próxima segunda-feira.";
+$("st").textContent="Você atingiu o limite de 3 roteiros por semana."
 }else{
 const f=e&&e.falhas&&e.falhas.length?" Tentativas: "+e.falhas.join(", ")+".":"";
 const sc=e&&e.semChave?" Confira se GEMINI_API_KEY está cadastrada em Keys and secrets e se a Function foi publicada.":"";
