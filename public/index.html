@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Claquete 2.0: criador de roteiro</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef0f4;--card:#fff;--ink:#171a2b;--mut:#5b6078;--line:#cdd1de;--ac:#3538cd;--tr:#ffd23f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#14162a;--card:#1f2240;--ink:#eef0fa;--mut:#a7abc8;--line:#383c63;--ac:#8f92ff}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#14162a;--card:#1f2240;--ink:#eef0fa;--mut:#a7abc8;--line:#383c63;--ac:#8f92ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:clamp(16px,4vw,28px) 16px 48px}
+.clap{height:18px;background:repeating-linear-gradient(115deg,var(--ink) 0 28px,var(--card) 28px 56px);border-radius:6px 6px 0 0}
+h1{font-stretch:125%;font-weight:800;font-size:clamp(1.8rem,6vw,2.35rem);margin:12px 0 4px;letter-spacing:-.04em}
+h2{font-size:1.2rem;margin:28px 0 8px}
+p{margin:.3em 0}
+label{display:block;font-weight:650;margin-top:14px}
+input,select,textarea{width:100%;min-height:46px;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 12px;margin-top:6px}
+textarea{min-height:100px;resize:vertical}
+input:focus,select:focus,textarea:focus,button:focus-visible,summary:focus-visible{outline:3px solid color-mix(in srgb,var(--ac) 35%,transparent);outline-offset:2px}
+input[type=checkbox]{width:20px;height:20px;min-height:0;vertical-align:middle;margin:0 9px 0 0;accent-color:var(--ac)}
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+button{font:inherit;font-weight:750;border:0;border-radius:10px;min-height:46px;padding:11px 16px;background:var(--ac);color:white;cursor:pointer;margin:12px 8px 0 0;touch-action:manipulation}
+button:disabled{opacity:.5;cursor:wait}
+#go{width:100%;min-height:54px;font-size:1.05rem;margin-top:20px;box-shadow:0 5px 18px #3538cd22}
+.chip{background:var(--card);color:var(--ink);border:1px solid var(--line);padding:9px 13px;margin:8px 8px 0 0;font-size:.92rem}
+#cfg{margin:18px 0 22px}
+#cfg summary{padding:4px 0}
+.hint{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px 14px;margin:14px 0;color:var(--mut);font-size:.92rem}
+#st{white-space:pre-wrap;font-weight:600;margin:14px 0}
+@media(max-width:520px){.duo{grid-template-columns:1fr}.duo label{margin-top:10px}main{padding-left:14px;padding-right:14px}.chip{margin-right:5px}}
+.chip{background:var(--card);color:var(--ink);border:1px solid var(--line);padding:8px 12px;margin:8px 8px 0 0;font-size:.9rem}
+.cena,details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:8px;overflow-wrap:anywhere}
+summary{font-weight:700;cursor:pointer}
+.cena h3{margin:0 0 6px;font-size:1rem;display:flex;justify-content:space-between;gap:8px}
+.cena b{color:var(--mut)}
+.ed{display:inline-block;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:2px 8px;margin:4px 6px 0 0;font-size:.85rem}
+.trans{margin:0 18px;padding:8px 12px;background:var(--tr);color:#171a2b;font-weight:600;border-inline:3px dashed #171a2b;overflow-wrap:anywhere}
+.mut{color:var(--mut);font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+<div class="clap" aria-hidden="true"></div>
+<h1>Claquete 2.0</h1>
+<p>Transforme sua ideia em um pacote pronto para gravar e editar: ganchos, roteiro, cenas, voz, imagens e publicação.</p>
+<div class="hint"><strong>Como usar:</strong> escreva sua ideia, escolha o formato e toque em <em>Pedir meu vídeo</em>. Você pode ajustar o roteiro e copiar cada parte depois.</div>
+
+<details id="cfg">
+<summary>⚙️ Configurar inteligência artificial</summary>
+<label>Modo<select id="modo"><option value="auto">Auto (Claude se disponível, senão Gemini)</option><option value="claude">Claude local (window.claude)</option><option value="gemini">Gemini API</option></select></label>
+<div><button type="button" class="chip" id="test">Testar conexão com Gemini</button></div>
+<label>Modelo do Gemini<select id="mod"><option value="">Automático — melhor Flash gratuito disponível</option></select></label>
+<p class="mut" id="ks" role="status">A conexão usa uma Netlify Function. A chave fica no servidor, na variável GEMINI_API_KEY, e não é armazenada neste navegador. O Claquete prioriza modelos Flash; a cota gratuita depende da disponibilidade do seu projeto Google.</p>
+</details>
+
+<form id="f">
+<label for="tema">Qual vídeo você quer criar?<textarea id="tema" rows="3" required maxlength="2000" placeholder="Descreva sua ideia com detalhes. Ex.: um vídeo de 60 segundos mostrando 5 truques secretos do meu jogo..."></textarea></label>
+<p class="mut">Dica: diga o assunto, o que precisa aparecer e qual resultado você quer.</p>
+<div><button type="button" class="chip">Truques do meu jogo</button><button type="button" class="chip">História de terror curta</button><button type="button" class="chip">Receita fácil</button></div>
+<div class="duo">
+<label>Formato<select id="fmt"><option value="curto">Curto vertical (Shorts, Reels, TikTok)</option><option value="longo">Longo horizontal (YouTube)</option></select></label>
+<label>Duração<select id="dur"></select></label>
+<label>Estilo<select id="tom"><option>Divertido</option><option>Tutorial</option><option>Contando história</option><option>Suspense</option><option>Propaganda</option></select></label>
+<label>Gancho<select id="gan"><option>Escolha o melhor</option><option>Curiosidade</option><option>Choque</option><option>Humor</option><option>Ação direta</option></select></label>
+<label>Voz<select id="voz"><option>Natural, como conversa</option><option>Energética</option><option>Calma</option><option>Narrador de cinema</option></select></label>
+<label>Para quem<input id="pub" placeholder="Ex.: quem joga Roblox"></label>
+</div>
+<label class="checkline"><input type="checkbox" id="vis" checked>Incluir prompts visuais para imagens e cenas de apoio</label>
+<button id="go">Pedir meu vídeo</button>
+</form>
+<p id="st" role="status"></p>
+<div id="out" aria-live="polite"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const FUNCTION_URL="/.netlify/functions/gemini";
+const KM="claquete_gemini_modelo",KO="claquete_modo";
+const PROMPT="Você é o Claquete, roteirista e diretor de vídeos curtos e longos. Você não gera vídeo: entrega tudo para a pessoa gravar e editar sozinha.\nREGRAS: 1) Escreva em português do Brasil falado, frases curtas, como uma pessoa falaria para a câmera. Nada de clichê de IA, nem “neste vídeo vamos aprender”. 2) Seja específico ao tema, com exemplos e números reais, nunca genérico. 3) Os 3 primeiros segundos decidem: dê 4 ganchos diferentes (curiosidade, choque, humor, ação direta) e use o melhor, ou o pedido, na cena 1. 4) Ritmo: em vídeo curto, uma mudança visual a cada 2 a 4 segundos; em longo, a cada 5 a 8. Marque cortes, zoom, efeito sonoro e legenda de destaque com o momento exato. 5) Voz: indique tom, (pausa) e ênfase com *palavra*, pronto para gravar ou colar numa IA de voz. 6) Prompts visuais: descrições prontas de imagem ou animação, com estilo, enquadramento e cores. 7) Publicação: títulos clicáveis e honestos, thumbnail com até 3 palavras, descrição e hashtags do tema. 8) Nunca prometa fama. As cenas somam a duração pedida.";
+const DURS={curto:["15 segundos","30 segundos","60 segundos"],longo:["3 minutos","8 minutos","15 minutos"]};
+const SCHEMA='Responda só JSON: {"ganchos":[{"tipo","fala","imagem"}] (4, um de cada tipo),"cenas":[{"nome","tempo","imagem","fala","voz","edicao":[marcações com o momento],"tela":"legenda de destaque","visual":"prompt de imagem ou cena, ou vazio","transicao":"como passar e como fazer no editor"}],"trilha","publicacao":{"titulos":[4],"thumb":{"texto","imagem"},"descricao","hashtags":[8]},"dicas":{"gravar":[4],"editar":[3],"crescer":[3]}}';
+const ls={get:k=>{try{return localStorage.getItem(k)||""}catch(e){return ""}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+const pronto=window.claude&&claude.use?Promise.race([claude.use("sample").catch(()=>null),new Promise(r=>setTimeout(()=>r(null),8000))]):Promise.resolve(null);
+let atual=null,busy=false,texto="",modelos=[],modo=ls.get(KO)||"auto",geminiReady=false;
+
+function durs(){const d=$("dur");d.textContent="";DURS[$("fmt").value].forEach((t,i)=>{const o=document.createElement("option");o.textContent=t;o.selected=i==1;d.appendChild(o)})}
+function vals(){return{tema:$("tema").value.trim(),fmt:$("fmt").value,dur:$("dur").value,tom:$("tom").value,pub:$("pub").value.trim(),voz:$("voz").value,gan:$("gan").value,vis:$("vis").checked}}
+function el(tag,t,cls,pai){const e=document.createElement(tag);if(t)e.textContent=t;if(cls)e.className=cls;(pai||$("out")).appendChild(e);return e}
+function copiar(b,t,ok){navigator.clipboard.writeText(t).then(()=>b.textContent=ok).catch(()=>b.textContent="Segure o texto para copiar")}
+
+/* ---------- Gemini via Netlify Function ---------- */
+function msgErro(e){const s=e&&e.status;return s==400?"A solicitação foi recusada. Confira o pedido.":s==401?"A chave Gemini configurada no Netlify é inválida.":s==403?"O projeto não tem acesso a este modelo ou à cota disponível.":s==429?"A cota ou o limite temporário do Gemini foi atingido. Tente mais tarde.":s==500?"O servidor não encontrou GEMINI_API_KEY nas configurações do Netlify.":"Não foi possível conectar ao backend. Confira a publicação no Netlify."}
+function preencher(){const m=$("mod"),sel=ls.get(KM);m.textContent="";const a=document.createElement("option");a.value="";a.textContent="Automático — melhor Flash disponível na sua cota";m.appendChild(a);modelos.forEach(n=>{const o=document.createElement("option");o.value=n;o.textContent=n;m.appendChild(o)});m.value=modelos.includes(sel)?sel:""}
+async function backend(payload){const r=await fetch(FUNCTION_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});let d={};try{d=await r.json()}catch(e){}if(!r.ok){const x=new Error(d.error||"Falha no backend");x.status=r.status;x.detail=d.detail;throw x}return d}
+async function listar(){const d=await backend({action:"models"});modelos=Array.isArray(d.models)?d.models:[];preencher();geminiReady=modelos.length>0;return modelos.length}
+async function gem(m,prompt,json){const d=await backend({action:"generate",model:m||"",prompt,json:!!json});if(!d.text||!d.text.trim())throw{msg:"resposta vazia"};return d.text}
+function parse(t){t=String(t).replace(/\`\`\`(?:json)?/gi,"").trim();const a=t.indexOf("{"),b=t.lastIndexOf("}");if(a<0||b<a)throw{msg:"JSON ausente"};try{return JSON.parse(t.slice(a,b+1))}catch(e){throw{msg:"JSON inválido"}}}
+const okRoteiro=r=>!!r&&Array.isArray(r.cenas)&&r.cenas.length>0&&r.cenas.every(c=>c&&(c.fala||c.imagem));
+const okTexto=t=>typeof t=="string"&&t.trim().length>0;
+
+/* ---------- cadeia de fontes ---------- */
+async function chamar(prompt,json,ok){
+const falhas=[];
+const C={nome:"Claude",run:async()=>{const s=await pronto;if(!s)throw{ausente:1};return json?await s.json(prompt,{cache:false}):(await s(prompt,{cache:false})).text}};
+let G=[];
+if(modo!="claude"){
+if(!modelos.length)await listar().catch(()=>{});
+const esc=$("mod").value;
+G=(esc&&modelos.includes(esc)?[esc]:[]).concat(modelos.filter(m=>m!=esc)).slice(0,8).map(m=>({nome:"Gemini "+m,g:1,run:async()=>{const t=await gem(m,prompt,json);return json?parse(t):t}}))}
+const ordem=modo=="gemini"?G:modo=="claude"?[C]:[C].concat(G);
+let semAuth=false;
+for(const f of ordem){
+if(f.g&&semAuth)continue;
+try{const r=await f.run();if(!ok(r))throw{msg:"resposta inválida"};return{r,fonte:f.nome,falhas}}
+catch(e){if(e&&e.ausente&&modo=="auto")continue;
+if(e&&e.status==401)semAuth=true;
+falhas.push(f.nome+" ("+(e&&e.status?"erro "+e.status:e&&e.ausente?"indisponível":e&&e.msg?e.msg:"falhou")+")")}}
+throw{falhas,semChave:modo=="gemini"&&!geminiReady}}
+const info=x=>"Fonte: "+x.fonte+(x.falhas.length?". Antes tentei: "+x.falhas.join(", ")+".":"");
+
+function montar(v,aj){return PROMPT+"\n\nPEDIDO: "+v.tema+"\nFormato: "+(v.fmt=="curto"?"vertical 9:16 curto":"horizontal 16:9 longo")+". Duração: "+v.dur+". Estilo: "+v.tom+". Público: "+(v.pub||"geral")+". Voz: "+v.voz+". Gancho: "+v.gan+". Prompts visuais: "+(v.vis?"sim":"não, deixe visual vazio")+"."+(aj&&atual?"\nAJUSTE PEDIDO: "+aj+". Reescreva o roteiro abaixo com esse ajuste.\n"+JSON.stringify(atual):"")+"\n"+SCHEMA}
+
+function modelo(v){const t=v.tema;return{
+ganchos:[{tipo:"Curiosidade",fala:"Ninguém te conta isso sobre "+t+".",imagem:"Close no seu rosto"},{tipo:"Choque",fala:"Eu errei nisso por meses.",imagem:"Corte rápido no erro"},{tipo:"Humor",fala:"Tentei "+t+" e deu muito errado.",imagem:"Cara de desistência"},{tipo:"Ação direta",fala:"Para tudo e olha isso.",imagem:"Resultado na tela"}],
+cenas:[{nome:"Gancho",tempo:"0–3s",imagem:"Close no resultado",fala:"Para tudo! Olha isso sobre "+t+".",voz:"Rápida, *olha* com ênfase",edicao:["0s zoom rápido","0s efeito whoosh"],tela:"OLHA ISSO",visual:v.vis?"Close vertical, cores fortes, estilo cartoon":"",transicao:"Corte seco no ritmo da música"},
+{nome:"Problema",tempo:"3–10s",imagem:"Mostre a dificuldade",fala:"Quase todo mundo erra nessa parte.",voz:"Normal, (pausa) antes de *erra*",edicao:["5s corte para outro ângulo"],tela:"O ERRO",visual:"",transicao:"Mão cobrindo a câmera"},
+{nome:"Solução e final",tempo:"10s–fim",imagem:"Passo a passo e você olhando para a câmera",fala:"Faça assim: primeiro, depois, por último. Segue para a parte 2!",voz:"Animada, sorrindo",edicao:["a cada passo, legenda grande"],tela:"1, 2, 3",visual:"",transicao:"Volte à primeira imagem para repetir"}],
+trilha:"Batida animada, baixa durante a fala",
+publicacao:{titulos:["O que ninguém te conta sobre "+t,t+": faça isso antes de desistir","Testei "+t+" e olha no que deu","3 erros em "+t],thumb:{texto:"NÃO FAÇA ISSO",imagem:"Seu rosto surpreso e o resultado ao lado"},descricao:"Neste vídeo mostro "+t+" do jeito mais simples. Comenta sua dúvida!",hashtags:["#dicas","#video","#tutorial","#viral","#fy"]},
+dicas:{gravar:["Grave em pé (9:16) para curto, deitado para longo","Fique de frente para uma janela e limpe a lente","Grave em lugar silencioso, microfone perto","Grave cada cena separada e repita se errar"],editar:["No CapCut, corte as pausas","Ative legendas automáticas","Música mais baixa que a voz"],crescer:["Prenda a atenção nos 2 primeiros segundos","Veja onde as pessoas saem e melhore ali","Responda comentários e faça parte 2"]}}}
+
+function mostrar(r){
+$("out").textContent="";const L=[];
+const h=t=>{el("h2",t);L.push("\n"+t.toUpperCase())};
+const p=(t,pai)=>{el("p",t,"",pai);L.push(t)};
+const A=x=>[].concat(x||[]);
+el("p","Eu não faço o vídeo, mas te ensino a fazer o seu do melhor jeito. Vamos lá!","cena");
+h("Ganchos (primeiros 3 segundos)");
+A(r.ganchos).forEach(g=>{const d=el("div","","cena");const q=el("p","","",d);el("b",g.tipo+": ","",q);q.append(g.fala||"");el("p","Imagem: "+(g.imagem||""),"",d);L.push(g.tipo+": "+g.fala+" | "+g.imagem);
+const b=el("button","Usar este gancho","chip",d);b.onclick=()=>gerar("Abra o vídeo com este gancho ("+g.tipo+"): "+g.fala)});
+h("Roteiro cena a cena");
+const cs=A(r.cenas);
+cs.forEach((c,i)=>{
+const d=el("div","","cena");const t=el("h3","","",d);el("span",(i+1)+". "+c.nome,"",t);el("span",c.tempo,"",t);L.push("\nCena "+(i+1)+": "+c.nome+" ("+c.tempo+")");
+[["Imagem",c.imagem],["Fala",c.fala],["Voz",c.voz],["Texto na tela",c.tela]].forEach(([k,v])=>{if(!v)return;const q=el("p","","",d);el("b",k+": ","",q);q.append(v);L.push(k+": "+v)});
+A(c.edicao).forEach(e=>{el("span","✂ "+e,"ed",d);L.push("Edição: "+e)});
+if(c.visual){const q=el("p","","",d);el("b","Prompt visual: ","",q);q.append(c.visual);L.push("Prompt visual: "+c.visual);const b=el("button","Copiar prompt visual","chip",d);b.onclick=()=>copiar(b,c.visual,"Copiado")}
+if(c.transicao){el("div",(i<cs.length-1?"Transição: ":"Encerramento: ")+c.transicao,"trans");L.push("Transição: "+c.transicao)}});
+h("Trilha e efeitos");p(r.trilha||"");
+const pb=r.publicacao||{};
+h("Pacote de publicação");
+A(pb.titulos).forEach((t,i)=>p((i+1)+". "+t));
+if(pb.thumb){h("Thumbnail");p("Texto: "+pb.thumb.texto);p("Imagem: "+pb.thumb.imagem)}
+h("Descrição");p(pb.descricao||"");
+h("Hashtags");p(A(pb.hashtags).join(" "));
+const dc=r.dicas||{};
+[["Como gravar",dc.gravar],["Como editar",dc.editar],["Para crescer (sem garantia de fama)",dc.crescer]].forEach(([t,a])=>{h(t);A(a).forEach(x=>p("• "+x))});
+texto=L.join("\n").trim();atual=r;
+h("Ações");
+const b=el("button","Copiar tudo");b.onclick=()=>copiar(b,texto,"Copiado");
+const ba=el("button","Copiar só as falas","chip");ba.onclick=()=>copiar(ba,cs.map(c=>c.fala).join("\n\n"),"Copiado");
+const bp=el("button","Copiar prompt do Claquete 2.0","chip");bp.onclick=()=>copiar(bp,PROMPT+"\n\n"+SCHEMA,"Copiado");
+h("Ajustar");
+const alt=$("fmt").value=="curto"?"longo":"curto";
+const cv=el("button","Converter para "+(alt=="curto"?"vídeo curto":"vídeo longo"),"chip");cv.onclick=()=>{$("fmt").value=alt;durs();gerar("Adapte o roteiro para formato "+(alt=="curto"?"curto vertical":"longo horizontal")+" com duração "+$("dur").value)};
+["Mais engraçado","Mais natural, menos robótico","Mais curto","Mais edição e zoom","Outra ideia"].forEach(n=>{const x=el("button",n,"chip");x.onclick=()=>gerar(n)});
+h("Ficou com dúvida?");
+const q=el("input");q.placeholder="Ex.: como faço a primeira transição?";q.setAttribute("aria-label","Sua dúvida");
+const bq=el("button","Perguntar"),res=el("p","","cena");res.hidden=true;res.style.whiteSpace="pre-wrap";
+bq.onclick=async()=>{if(!q.value.trim()||bq.disabled)return;bq.disabled=true;res.hidden=false;res.textContent="Pensando…";
+try{const x=await chamar("Você ensina pessoas a fazer vídeos e não grava vídeos. Responda em português simples, curto, sem markdown e sem prometer fama.\nRoteiro:\n"+texto+"\nDúvida: "+q.value,false,okTexto);res.textContent=x.r.trim()+"\n\n"+info(x)}
+catch(e){res.textContent="Não consegui responder agora"+(e&&e.falhas&&e.falhas.length?" ("+e.falhas.join(", ")+")":"")+". Confira a fonte da IA e tente de novo."}
+bq.disabled=false};
+ls.set("claquete2",JSON.stringify(r));
+}
+
+async function gerar(aj){
+const v=vals();
+if(!v.tema){$("st").textContent="Escreva o que você quer no campo acima.";$("tema").focus();return}
+if(busy)return;busy=true;$("go").disabled=true;$("st").textContent="Escrevendo o roteiro…";$("st").scrollIntoView({block:"center"});
+try{
+const x=await chamar(montar(v,aj),true,okRoteiro);
+mostrar(x.r);$("st").textContent=info(x);
+}catch(e){
+const f=e&&e.falhas&&e.falhas.length?" Tentativas: "+e.falhas.join(", ")+".":"";
+const sc=e&&e.semChave?" Confira se GEMINI_API_KEY está cadastrada em Keys and secrets e se a Function foi publicada.":"";
+if(aj&&atual)$("st").textContent="Não consegui ajustar agora. Seu roteiro continua aí embaixo."+f+sc;
+else{mostrar(modelo(v));$("st").textContent="Nenhuma IA respondeu, então este é um modelo pronto para você adaptar, não um roteiro feito para o seu tema."+f+sc}
+}
+busy=false;$("go").disabled=false}
+
+/* ---------- painel da fonte ---------- */
+$("modo").value=modo;
+$("modo").onchange=()=>{modo=$("modo").value;ls.set(KO,modo)};
+$("mod").onchange=()=>ls.set(KM,$("mod").value);
+$("test").onclick=async()=>{
+$("test").disabled=true;$("ks").textContent="Verificando conexão segura com o Gemini…";
+try{const n=await listar();if(!n)throw{msg:"Nenhum modelo Flash compatível foi listado."};$("ks").textContent="Conexão funcionando. "+n+" modelos Flash compatíveis encontrados. O Claquete tentará alternativas quando um modelo não estiver disponível. A API não informa diretamente quais modelos têm cota grátis para cada projeto; isso depende dos limites da sua conta Google."}
+catch(e){$("ks").textContent=msgErro(e)+(e.detail?" Detalhe: "+e.detail:"")}
+$("test").disabled=false};
+
+$("f").onsubmit=e=>{e.preventDefault();gerar()};
+$("fmt").onchange=durs;
+document.querySelectorAll("#f .chip").forEach(c=>c.onclick=()=>$("tema").value=c.textContent);
+durs();
+listar().catch(()=>{$("ks").textContent="Backend ainda não conectado. Publique os arquivos da pasta e confira GEMINI_API_KEY em Keys and secrets."});
+try{const s=JSON.parse(ls.get("claquete2"));if(okRoteiro(s))mostrar(s)}catch(e){}
+</script>
+</body>
+</html>
